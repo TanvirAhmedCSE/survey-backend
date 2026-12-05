@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  surveys   Survey[]
+  createdAt DateTime @default(now())
+}
+
+model Survey {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  slug        String?    @unique // set when published
+  isPublished Boolean    @default(false)
+  questions   Json       @default("[]")
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses   Response[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId])
+}
+
+model Response {
+  id          String   @id @default(uuid())
+  surveyId    String
+  survey      Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers     Json
+  submittedAt DateTime @default(now())
+
+  @@index([surveyId])
+}

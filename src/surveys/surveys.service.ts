@@ -1,0 +1,170 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateSurveyDto, UpdateSurveyDto } from './surveys.dto';
+import { Question, validateQuestions } from './questions.util';
+
+function makeSlug(title: string) {
+  const base =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 30) || 'survey';
+  return `${base}-${randomBytes(4).toString('hex')}`;
+}
+
+// CSV injection protection (cells starting with = + - @ are executed by Excel)
+function csvCell(v: unknown) {
+  let s = v === undefined || v === null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+@Injectable()
+export class SurveysService {
+  constructor(private prisma: PrismaService) {}
+
+  private async findOwned(id: string, userId: string) {
+    const survey = await this.prisma.survey.findFirst({ where: { id, userId } });
+    if (!survey) throw new NotFoundException('Survey not found');
+    return survey;
+  }
+
+  create(userId: string, dto: CreateSurveyDto) {
+    return this.prisma.survey.create({
+      data: {
+        userId,
+        title: dto.title.trim(),
+        description: dto.description?.trim(),
+        questions: validateQuestions(dto.questions ?? []) as any,
+      },
+    });
+  }
+
+  list(userId: string) {
+    return this.prisma.survey.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        slug: true,
+        isPublished: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: { select: { responses: true } },
+      },
+    });
+  }
+
+  get(id: string, userId: string) {
+    return this.findOwned(id, userId);
+  }
+
+  async update(id: string, userId: string, dto: UpdateSurveyDto) {
+    await this.findOwned(id, userId);
+    return this.prisma.survey.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined && { title: dto.title.trim() }),
+        ...(dto.description !== undefined && { description: dto.description.trim() }),
+        ...(dto.questions !== undefined && {
+          questions: validateQuestions(dto.questions) as any,
+        }),
+      },
+    });
+  }
+
+  async publish(id: string, userId: string) {
+    const survey = await this.findOwned(id, userId);
+    const questions = survey.questions as unknown as Question[];
+    if (!questions.length) {
+      throw new BadRequestException('Add at least one question before publishing');
+    }
+    return this.prisma.survey.update({
+      where: { id },
+      data: {
+        isPublished: true,
+        slug: survey.slug ?? makeSlug(survey.title), // keep same link on re-publish
+      },
+    });
+  }
+
+  async unpublish(id: string, userId: string) {
+    await this.findOwned(id, userId);
+    return this.prisma.survey.update({ where: { id }, data: { isPublished: false } });
+  }
+
+  async remove(id: string, userId: string) {
+    await this.findOwned(id, userId);
+    await this.prisma.survey.delete({ where: { id } }); // responses cascade
+    return { deleted: true };
+  }
+
+  async responses(id: string, userId: string) {
+    const survey = await this.findOwned(id, userId);
+    const responses = await this.prisma.response.findMany({
+      where: { surveyId: id },
+      orderBy: { submittedAt: 'desc' },
+    });
+    return {
+      survey: { id: survey.id, title: survey.title, questions: survey.questions },
+      total: responses.length,
+      responses,
+    };
+  }
+
+  async exportCsv(id: string, userId: string) {
+    const survey = await this.findOwned(id, userId);
+    const questions = survey.questions as unknown as Question[];
+    const responses = await this.prisma.response.findMany({
+      where: { surveyId: id },
+      orderBy: { submittedAt: 'asc' },
+    });
+
+    const header = ['Submitted At', ...questions.map((q) => q.label)]
+      .map(csvCell)
+      .join(',');
+    const rows = responses.map((r) => {
+      const a = r.answers as Record<string, unknown>;
+      return [r.submittedAt.toISOString(), ...questions.map((q) => a[q.id] ?? '')]
+        .map(csvCell)
+        .join(',');
+    });
+    // BOM so Excel shows Bangla text correctly
+    return { filename: `${survey.slug ?? survey.id}.csv`, csv: '\uFEFF' + [header, ...rows].join('\n') };
+  }
+
+  // Summary for charts: count per MCQ option, rating avg/distribution
+  async analytics(id: string, userId: string) {
+    const survey = await this.findOwned(id, userId);
+    const questions = survey.questions as unknown as Question[];
+    const responses = await this.prisma.response.findMany({
+      where: { surveyId: id },
+      select: { answers: true },
+    });
+
+    const summary = questions.map((q) => {
+      const vals = responses
+        .map((r) => (r.answers as Record<string, any>)[q.id])
+        .filter((v) => v !== undefined && v !== '');
+      if (q.type === 'mcq') {
+        const counts: Record<string, number> = {};
+        q.options!.forEach((o) => (counts[o] = 0));
+        vals.forEach((v) => (counts[v] = (counts[v] ?? 0) + 1));
+        return { id: q.id, label: q.label, type: q.type, answered: vals.length, counts };
+      }
+      if (q.type === 'rating') {
+        const dist: Record<string, number> = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
+        vals.forEach((v) => (dist[String(v)] += 1));
+        const avg = vals.length ? vals.reduce((s, v) => s + Number(v), 0) / vals.length : 0;
+        return { id: q.id, label: q.label, type: q.type, answered: vals.length, average: Number(avg.toFixed(2)), distribution: dist };
+      }
+      return { id: q.id, label: q.label, type: q.type, answered: vals.length };
+    });
+
+    return { totalResponses: responses.length, questions: summary };
+  }
+}
