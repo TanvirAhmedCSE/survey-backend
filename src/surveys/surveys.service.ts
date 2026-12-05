@@ -1,8 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException, ConflictException, Injectable, NotFoundException,
+} from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSurveyDto, UpdateSurveyDto } from './surveys.dto';
 import { Question, validateQuestions } from './questions.util';
+
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function makeSlug(title: string) {
   const base =
@@ -77,19 +81,60 @@ export class SurveysService {
     });
   }
 
-  async publish(id: string, userId: string) {
+  async publish(id: string, userId: string, customSlug?: string) {
     const survey = await this.findOwned(id, userId);
     const questions = survey.questions as unknown as Question[];
     if (!questions.length) {
       throw new BadRequestException('Add at least one question before publishing');
     }
-    return this.prisma.survey.update({
-      where: { id },
+
+    let slug = survey.slug; // keep the same link on re-publish
+    const wanted = customSlug?.trim().toLowerCase();
+    if (wanted && wanted !== survey.slug) {
+      if (wanted.length < 3 || wanted.length > 50 || !SLUG_RE.test(wanted)) {
+        throw new BadRequestException(
+          'Link name must be 3-50 characters: only a-z, 0-9 and hyphens',
+        );
+      }
+      const taken = await this.prisma.survey.findUnique({ where: { slug: wanted } });
+      if (taken && taken.id !== id) {
+        throw new ConflictException('This link name is already taken');
+      }
+      slug = wanted;
+    }
+    if (!slug) slug = makeSlug(survey.title);
+
+    try {
+      return await this.prisma.survey.update({
+        where: { id },
+        data: { isPublished: true, slug },
+      });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new ConflictException('This link name is already taken');
+      throw e;
+    }
+  }
+
+  async duplicate(id: string, userId: string) {
+    const s = await this.findOwned(id, userId);
+    return this.prisma.survey.create({
       data: {
-        isPublished: true,
-        slug: survey.slug ?? makeSlug(survey.title), // keep same link on re-publish
+        userId,
+        title: `${s.title} (Copy)`.slice(0, 200),
+        description: s.description,
+        questions: s.questions as any,
+        // copy is a draft: no slug, not published
       },
     });
+  }
+
+  async deleteResponse(id: string, userId: string, responseId: string) {
+    await this.findOwned(id, userId);
+    const { count } = await this.prisma.response.deleteMany({
+      where: { id: responseId, surveyId: id },
+    });
+    if (!count) throw new NotFoundException('Response not found');
+    return { deleted: true };
   }
 
   async unpublish(id: string, userId: string) {

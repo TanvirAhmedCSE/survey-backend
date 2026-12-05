@@ -5,7 +5,7 @@ import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SurveysService } from './surveys.service';
-import { CreateSurveyDto, UpdateSurveyDto } from './surveys.dto';
+import { CreateSurveyDto, PublishDto, UpdateSurveyDto } from './surveys.dto';
 
 type U = { id: string };
 
@@ -35,8 +35,22 @@ export class SurveysController {
   }
 
   @Patch(':id/publish')
-  publish(@CurrentUser() u: U, @Param('id') id: string) {
-    return this.surveys.publish(id, u.id);
+  publish(@CurrentUser() u: U, @Param('id') id: string, @Body() dto: PublishDto) {
+    return this.surveys.publish(id, u.id, dto?.slug);
+  }
+
+  @Post(':id/duplicate')
+  duplicate(@CurrentUser() u: U, @Param('id') id: string) {
+    return this.surveys.duplicate(id, u.id);
+  }
+
+  @Delete(':id/responses/:responseId')
+  deleteResponse(
+    @CurrentUser() u: U,
+    @Param('id') id: string,
+    @Param('responseId') responseId: string,
+  ) {
+    return this.surveys.deleteResponse(id, u.id, responseId);
   }
 
   @Patch(':id/unpublish')

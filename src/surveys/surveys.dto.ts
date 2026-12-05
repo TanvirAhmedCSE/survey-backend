@@ -16,6 +16,13 @@ export class CreateSurveyDto {
   questions?: unknown[];
 }
 
+export class PublishDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  slug?: string;
+}
+
 export class UpdateSurveyDto {
   @IsOptional()
   @IsString()
