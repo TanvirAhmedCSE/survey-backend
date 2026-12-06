@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { CustomThemeDto, LoginDto, RegisterDto } from './auth.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { isCloudUrl } from '../surveys/questions.util';
 
 @Controller('auth')
 export class AuthController {
@@ -30,5 +31,38 @@ export class AuthController {
       where: { id: user.id },
       select: { id: true, name: true, email: true },
     });
+  }
+
+  // saved settings of the "Custom" template: { color?, logo? }
+  @UseGuards(JwtAuthGuard)
+  @Get('custom-theme')
+  async customTheme(@CurrentUser() user: { id: string }) {
+    const u = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { customTheme: true },
+    });
+    return u?.customTheme ?? {};
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('custom-theme')
+  async setCustomTheme(@CurrentUser() user: { id: string }, @Body() dto: CustomThemeDto) {
+    if (dto.logo !== undefined && !isCloudUrl(dto.logo)) {
+      throw new BadRequestException('Logo must be an uploaded image');
+    }
+    const u = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { customTheme: true },
+    });
+    const next = {
+      ...((u?.customTheme as Record<string, unknown>) ?? {}),
+      ...(dto.color !== undefined && { color: dto.color }),
+      ...(dto.logo !== undefined && { logo: dto.logo }),
+    };
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { customTheme: next as any },
+    });
+    return next;
   }
 }

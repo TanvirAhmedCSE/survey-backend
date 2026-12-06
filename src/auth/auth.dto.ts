@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -21,4 +21,15 @@ export class LoginDto {
 
   @IsString()
   password: string;
+}
+
+export class CustomThemeDto {
+  @IsOptional()
+  @Matches(/^#[0-9a-fA-F]{6}$/)
+  color?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  logo?: string;
 }

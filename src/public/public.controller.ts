@@ -28,8 +28,21 @@ export class PublicController {
   @Get(':slug')
   async get(@Param('slug') slug: string) {
     const s = await this.findPublished(slug);
+    const owner =
+      s.theme === 'custom'
+        ? await this.prisma.user.findUnique({
+            where: { id: s.userId },
+            select: { customTheme: true },
+          })
+        : null;
     // only what the respondent needs (no userId etc.)
-    return { title: s.title, description: s.description, questions: s.questions, theme: s.theme };
+    return {
+      title: s.title,
+      description: s.description,
+      questions: s.questions,
+      theme: s.theme,
+      custom: owner?.customTheme ?? null,
+    };
   }
 
   // respondent file upload (for "File upload" questions)
