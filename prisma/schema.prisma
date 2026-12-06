@@ -23,6 +23,7 @@ model Survey {
   description String?
   slug        String?    @unique // set when published
   isPublished Boolean    @default(false)
+  theme       String?    // template id, null = classic
   questions   Json       @default("[]")
   userId      String
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)

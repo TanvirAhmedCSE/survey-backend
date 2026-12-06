@@ -1,4 +1,4 @@
-import { IsArray, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class CreateSurveyDto {
   @IsString()
@@ -14,6 +14,10 @@ export class CreateSurveyDto {
   @IsOptional()
   @IsArray()
   questions?: unknown[];
+
+  @IsOptional()
+  @Matches(/^[a-z0-9-]{1,30}$/)
+  theme?: string;
 }
 
 export class PublishDto {
@@ -38,4 +42,8 @@ export class UpdateSurveyDto {
   @IsOptional()
   @IsArray()
   questions?: unknown[];
+
+  @IsOptional()
+  @Matches(/^[a-z0-9-]{1,30}$/)
+  theme?: string;
 }

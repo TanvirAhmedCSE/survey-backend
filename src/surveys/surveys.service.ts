@@ -41,6 +41,7 @@ export class SurveysService {
         userId,
         title: dto.title.trim(),
         description: dto.description?.trim(),
+        theme: dto.theme,
         questions: validateQuestions(dto.questions ?? []) as any,
       },
     });
@@ -74,6 +75,7 @@ export class SurveysService {
       data: {
         ...(dto.title !== undefined && { title: dto.title.trim() }),
         ...(dto.description !== undefined && { description: dto.description.trim() }),
+        ...(dto.theme !== undefined && { theme: dto.theme }),
         ...(dto.questions !== undefined && {
           questions: validateQuestions(dto.questions) as any,
         }),
@@ -122,6 +124,7 @@ export class SurveysService {
         userId,
         title: `${s.title} (Copy)`.slice(0, 200),
         description: s.description,
+        theme: s.theme,
         questions: s.questions as any,
         // copy is a draft: no slug, not published
       },

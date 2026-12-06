@@ -22,7 +22,7 @@ export class PublicController {
   async get(@Param('slug') slug: string) {
     const s = await this.findPublished(slug);
     // only what the respondent needs (no userId etc.)
-    return { title: s.title, description: s.description, questions: s.questions };
+    return { title: s.title, description: s.description, questions: s.questions, theme: s.theme };
   }
 
   // stricter limit on submit: 10 / minute / IP
