@@ -25,6 +25,13 @@ function csvCell(v: unknown) {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
+function cellValue(v: unknown) {
+  if (Array.isArray(v)) {
+    return v.map((x: any) => (x && typeof x === 'object' ? x.url : x)).join('; ');
+  }
+  return v ?? '';
+}
+
 @Injectable()
 export class SurveysService {
   constructor(private prisma: PrismaService) {}
@@ -177,7 +184,7 @@ export class SurveysService {
       .join(',');
     const rows = responses.map((r) => {
       const a = r.answers as Record<string, unknown>;
-      return [r.submittedAt.toISOString(), ...questions.map((q) => a[q.id] ?? '')]
+      return [r.submittedAt.toISOString(), ...questions.map((q) => cellValue(a[q.id]))]
         .map(csvCell)
         .join(',');
     });
@@ -195,22 +202,30 @@ export class SurveysService {
     });
 
     const summary = questions.map((q) => {
-      const vals = responses
+      const vals: any[] = responses
         .map((r) => (r.answers as Record<string, any>)[q.id])
         .filter((v) => v !== undefined && v !== '');
-      if (q.type === 'mcq') {
+      const base = { id: q.id, label: q.label, type: q.type, answered: vals.length };
+
+      if (q.type === 'mcq' || q.type === 'dropdown' || q.type === 'checkbox') {
         const counts: Record<string, number> = {};
         q.options!.forEach((o) => (counts[o] = 0));
-        vals.forEach((v) => (counts[v] = (counts[v] ?? 0) + 1));
-        return { id: q.id, label: q.label, type: q.type, answered: vals.length, counts };
+        vals.flat().forEach((v) => (counts[v] = (counts[v] ?? 0) + 1));
+        return { ...base, counts };
       }
-      if (q.type === 'rating') {
-        const dist: Record<string, number> = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
-        vals.forEach((v) => (dist[String(v)] += 1));
+      if (q.type === 'rating' || q.type === 'scale') {
+        const min = q.type === 'rating' ? 1 : q.scale?.min ?? 1;
+        const max = q.type === 'rating' ? 5 : q.scale?.max ?? 5;
+        const distribution: Record<string, number> = {};
+        for (let i = min; i <= max; i++) distribution[String(i)] = 0;
+        vals.forEach((v) => {
+          const k = String(v);
+          distribution[k] = (distribution[k] ?? 0) + 1;
+        });
         const avg = vals.length ? vals.reduce((s, v) => s + Number(v), 0) / vals.length : 0;
-        return { id: q.id, label: q.label, type: q.type, answered: vals.length, average: Number(avg.toFixed(2)), distribution: dist };
+        return { ...base, average: Number(avg.toFixed(2)), distribution };
       }
-      return { id: q.id, label: q.label, type: q.type, answered: vals.length };
+      return base;
     });
 
     return { totalResponses: responses.length, questions: summary };

@@ -1,14 +1,21 @@
 import {
   BadRequestException, Body, Controller, Get, NotFoundException, Param, Post,
+  UploadedFile, UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma/prisma.service';
 import { Question, validateAnswers } from '../surveys/questions.util';
+import { UploadsService } from '../uploads/uploads.service';
+import { anyUpload } from '../uploads/upload.config';
 
 // NO auth guard here: anyone with the link can open and submit.
 @Controller('public/surveys')
 export class PublicController {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private uploads: UploadsService,
+  ) {}
 
   private async findPublished(slug: string) {
     const survey = await this.prisma.survey.findUnique({ where: { slug } });
@@ -23,6 +30,16 @@ export class PublicController {
     const s = await this.findPublished(slug);
     // only what the respondent needs (no userId etc.)
     return { title: s.title, description: s.description, questions: s.questions, theme: s.theme };
+  }
+
+  // respondent file upload (for "File upload" questions)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @Post(':slug/upload')
+  @UseInterceptors(FileInterceptor('file', anyUpload))
+  async upload(@Param('slug') slug: string, @UploadedFile() file: Express.Multer.File) {
+    await this.findPublished(slug);
+    if (!file) throw new BadRequestException('No file');
+    return this.uploads.upload(file, `responses/${slug}`);
   }
 
   // stricter limit on submit: 10 / minute / IP

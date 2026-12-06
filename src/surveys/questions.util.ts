@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 
-export type QuestionType = 'mcq' | 'text' | 'rating';
+export type QuestionType =
+  | 'mcq' | 'checkbox' | 'dropdown' | 'text' | 'paragraph'
+  | 'rating' | 'scale' | 'date' | 'time' | 'file';
 
 export interface Condition {
   questionId: string;
@@ -12,14 +14,36 @@ export interface Question {
   id: string;
   type: QuestionType;
   label: string;
+  description?: string;
+  image?: string; // Cloudinary URL
   required?: boolean;
-  options?: string[]; // mcq only
+  options?: string[]; // mcq, checkbox, dropdown
+  scale?: { min: number; max: number; minLabel?: string; maxLabel?: string };
+  maxFiles?: number; // file
   condition?: Condition;
 }
 
-const TYPES: QuestionType[] = ['mcq', 'text', 'rating'];
+const TYPES: QuestionType[] = [
+  'mcq', 'checkbox', 'dropdown', 'text', 'paragraph',
+  'rating', 'scale', 'date', 'time', 'file',
+];
+const CHOICE: QuestionType[] = ['mcq', 'checkbox', 'dropdown'];
 const MAX_QUESTIONS = 100;
 const MAX_TEXT = 2000;
+const MAX_PARAGRAPH = 5000;
+
+// only files uploaded to OUR Cloudinary account are accepted (blocks arbitrary URLs)
+export function isCloudUrl(u: unknown): u is string {
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+  return (
+    typeof u === 'string' &&
+    !!cloud &&
+    u.length < 500 &&
+    u.startsWith(`https://res.cloudinary.com/${cloud}/`)
+  );
+}
+
+const label40 = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
 
 /** Validates the survey structure sent by the form builder (creator side). */
 export function validateQuestions(input: unknown): Question[] {
@@ -60,17 +84,58 @@ export function validateQuestions(input: unknown): Question[] {
       required: !!raw.required,
     };
 
-    if (raw.type === 'mcq') {
+    if (typeof raw.description === 'string' && raw.description.trim()) {
+      if (raw.description.length > 500) {
+        throw new BadRequestException(`Question ${n}: description is too long (max 500)`);
+      }
+      q.description = raw.description.trim();
+    }
+
+    if (raw.image) {
+      if (!isCloudUrl(raw.image)) {
+        throw new BadRequestException(`Question ${n}: image must be an uploaded image`);
+      }
+      q.image = raw.image;
+    }
+
+    if (CHOICE.includes(raw.type)) {
       if (
         !Array.isArray(raw.options) ||
         raw.options.length < 2 ||
         raw.options.some((o: unknown) => typeof o !== 'string' || !o.trim())
       ) {
         throw new BadRequestException(
-          `Question ${n}: mcq needs at least 2 non-empty options`,
+          `Question ${n}: ${raw.type} needs at least 2 non-empty options`,
         );
       }
       q.options = raw.options.map((o: string) => o.trim());
+    }
+
+    if (raw.type === 'scale') {
+      const s = raw.scale ?? {};
+      const min = s.min ?? 1;
+      const max = s.max ?? 5;
+      if (![0, 1].includes(min) || !Number.isInteger(max) || max < 2 || max > 10) {
+        throw new BadRequestException(
+          `Question ${n}: scale must start at 0 or 1 and end between 2 and 10`,
+        );
+      }
+      const minLabel = label40(s.minLabel);
+      const maxLabel = label40(s.maxLabel);
+      q.scale = {
+        min,
+        max,
+        ...(minLabel ? { minLabel } : {}),
+        ...(maxLabel ? { maxLabel } : {}),
+      };
+    }
+
+    if (raw.type === 'file') {
+      const m = raw.maxFiles ?? 1;
+      if (!Number.isInteger(m) || m < 1 || m > 5) {
+        throw new BadRequestException(`Question ${n}: maxFiles must be 1-5`);
+      }
+      q.maxFiles = m;
     }
 
     if (raw.condition) {
@@ -102,34 +167,46 @@ export function validateQuestions(input: unknown): Question[] {
 
 function conditionMet(cond: Condition, answers: Record<string, any>): boolean {
   const a = answers[cond.questionId];
-  if (cond.equals !== undefined) return String(a) === String(cond.equals);
+  const has = (x: string | number) =>
+    Array.isArray(a) ? a.map(String).includes(String(x)) : String(a) === String(x);
+  if (cond.equals !== undefined) return has(cond.equals);
   if (cond.notEquals !== undefined) {
-    return a !== undefined && a !== '' && String(a) !== String(cond.notEquals);
+    const filled = Array.isArray(a) ? a.length > 0 : a !== undefined && a !== '';
+    return filled && !has(cond.notEquals);
   }
   return true;
 }
 
 const isEmpty = (v: unknown) =>
-  v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+  v === undefined ||
+  v === null ||
+  (typeof v === 'string' && v.trim() === '') ||
+  (Array.isArray(v) && v.length === 0);
+
+function validDate(v: unknown) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 
 /**
  * Server-side validation of a respondent's submission.
  * - skips questions hidden by conditional logic
  * - required + visible + empty  -> error
- * - checks type rules (mcq option exists, rating 1-5, text length)
+ * - checks type rules (options, rating/scale range, date/time, file URLs, text length)
  * - hidden-question answers are dropped (never stored)
  */
 export function validateAnswers(
   questions: Question[],
   rawAnswers: unknown,
-): Record<string, string | number> {
+): Record<string, unknown> {
   if (!rawAnswers || typeof rawAnswers !== 'object' || Array.isArray(rawAnswers)) {
     throw new BadRequestException('answers must be an object');
   }
   const answers = rawAnswers as Record<string, any>;
   const visible = new Map<string, boolean>();
   const errors: string[] = [];
-  const clean: Record<string, string | number> = {};
+  const clean: Record<string, unknown> = {};
 
   for (const q of questions) {
     const isVisible =
@@ -146,25 +223,69 @@ export function validateAnswers(
       continue;
     }
 
-    if (q.type === 'mcq') {
-      if (typeof val !== 'string' || !q.options!.includes(val)) {
-        errors.push(`"${q.label}": invalid option`);
-        continue;
+    const bad = (msg: string) => errors.push(`"${q.label}": ${msg}`);
+
+    switch (q.type) {
+      case 'mcq':
+      case 'dropdown':
+        if (typeof val !== 'string' || !q.options!.includes(val)) bad('invalid option');
+        else clean[q.id] = val;
+        break;
+
+      case 'checkbox':
+        if (
+          !Array.isArray(val) ||
+          val.some((x) => typeof x !== 'string' || !q.options!.includes(x))
+        ) bad('invalid option');
+        else clean[q.id] = [...new Set<string>(val)];
+        break;
+
+      case 'rating': {
+        const num = Number(val);
+        if (!Number.isInteger(num) || num < 1 || num > 5) bad('rating must be an integer 1-5');
+        else clean[q.id] = num;
+        break;
       }
-      clean[q.id] = val;
-    } else if (q.type === 'rating') {
-      const num = Number(val);
-      if (!Number.isInteger(num) || num < 1 || num > 5) {
-        errors.push(`"${q.label}": rating must be an integer 1-5`);
-        continue;
+
+      case 'scale': {
+        const { min, max } = q.scale ?? { min: 1, max: 5 };
+        const num = Number(val);
+        if (!Number.isInteger(num) || num < min || num > max) bad(`value must be ${min}-${max}`);
+        else clean[q.id] = num;
+        break;
       }
-      clean[q.id] = num;
-    } else {
-      if (typeof val !== 'string' || val.length > MAX_TEXT) {
-        errors.push(`"${q.label}": text must be a string up to ${MAX_TEXT} chars`);
-        continue;
+
+      case 'text':
+      case 'paragraph': {
+        const limit = q.type === 'text' ? MAX_TEXT : MAX_PARAGRAPH;
+        if (typeof val !== 'string' || val.length > limit) {
+          bad(`text must be a string up to ${limit} chars`);
+        } else clean[q.id] = val.trim();
+        break;
       }
-      clean[q.id] = val.trim();
+
+      case 'date':
+        if (!validDate(val)) bad('invalid date');
+        else clean[q.id] = val;
+        break;
+
+      case 'time':
+        if (typeof val !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(val)) bad('invalid time');
+        else clean[q.id] = val;
+        break;
+
+      case 'file': {
+        const max = q.maxFiles ?? 1;
+        if (!Array.isArray(val) || val.length > max || val.some((f) => !f || !isCloudUrl(f.url))) {
+          bad(`upload up to ${max} file(s)`);
+        } else {
+          clean[q.id] = val.map((f: any) => ({
+            url: f.url,
+            name: String(f.name ?? 'file').slice(0, 200),
+          }));
+        }
+        break;
+      }
     }
   }
 
