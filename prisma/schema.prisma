@@ -9,13 +9,18 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  password  String
-  surveys   Survey[]
-  customTheme Json?
-  createdAt DateTime @default(now())
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  password        String
+  surveys         Survey[]
+  customTheme     Json?
+  emailVerified   Boolean   @default(false)
+  verifyCodeHash  String?
+  verifyExpiresAt DateTime?
+  verifyAttempts  Int       @default(0)
+  verifySentAt    DateTime?
+  createdAt       DateTime  @default(now())
 }
 
 model Survey {

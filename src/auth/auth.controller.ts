@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { CustomThemeDto, LoginDto, RegisterDto } from './auth.dto';
+import { CustomThemeDto, LoginDto, RegisterDto, ResendCodeDto, VerifyEmailDto } from './auth.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -13,9 +14,22 @@ export class AuthController {
     private prisma: PrismaService,
   ) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('verify-email')
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.auth.verifyEmail(dto);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('resend-code')
+  resendCode(@Body() dto: ResendCodeDto) {
+    return this.auth.resendCode(dto);
   }
 
   @Post('login')

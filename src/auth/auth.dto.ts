@@ -23,6 +23,19 @@ export class LoginDto {
   password: string;
 }
 
+export class VerifyEmailDto {
+  @IsEmail()
+  email: string;
+
+  @Matches(/^\d{6}$/, { message: 'Code must be 6 digits' })
+  code: string;
+}
+
+export class ResendCodeDto {
+  @IsEmail()
+  email: string;
+}
+
 export class CustomThemeDto {
   @IsOptional()
   @Matches(/^#[0-9a-fA-F]{6}$/)
