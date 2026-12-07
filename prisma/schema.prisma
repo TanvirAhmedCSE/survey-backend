@@ -21,6 +21,10 @@ model User {
   verifyAttempts  Int       @default(0)
   verifySentAt    DateTime?
   createdAt       DateTime  @default(now())
+  resetCodeHash   String?
+  resetExpiresAt  DateTime?
+  resetAttempts   Int       @default(0)
+  resetSentAt     DateTime?
 }
 
 model Survey {

@@ -10,13 +10,23 @@ import * as bcrypt from 'bcryptjs';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
-import { LoginDto, RegisterDto, ResendCodeDto, VerifyEmailDto } from './auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResendCodeDto,
+  ResetPasswordDto,
+  UpdateProfileDto,
+  VerifyEmailDto,
+} from './auth.dto';
 
 const CODE_TTL_MS = 10 * 60 * 1000; // code is valid for 10 minutes
 const RESEND_COOLDOWN_MS = 60 * 1000; // minimum gap between two emails
 const MAX_ATTEMPTS = 5; // wrong guesses allowed per code
 
 type CodeUser = { id: string; name: string; email: string; verifySentAt: Date | null };
+type ResetUser = { id: string; name: string; email: string; resetSentAt: Date | null };
 
 @Injectable()
 export class AuthService {
@@ -37,15 +47,16 @@ export class AuthService {
     };
   }
 
-  // Only a keyed hash of the code is stored, never the code itself
-  private hashCode(email: string, code: string) {
+  // Only a keyed hash of the code is stored, never the code itself.
+  // "purpose" keeps a verify code from working as a reset code and the other way round.
+  private hashCode(email: string, code: string, purpose: 'verify' | 'reset' = 'verify') {
     return createHmac('sha256', process.env.JWT_SECRET as string)
-      .update(`${email}:${code}`)
+      .update(purpose === 'verify' ? `${email}:${code}` : `reset:${email}:${code}`)
       .digest('hex');
   }
 
-  private inCooldown(user: { verifySentAt: Date | null }) {
-    return !!user.verifySentAt && Date.now() - user.verifySentAt.getTime() < RESEND_COOLDOWN_MS;
+  private inCooldown(sentAt: Date | null) {
+    return !!sentAt && Date.now() - sentAt.getTime() < RESEND_COOLDOWN_MS;
   }
 
   private async issueCode(user: CodeUser) {
@@ -68,6 +79,25 @@ export class AuthService {
     }
   }
 
+  private async issueResetCode(user: ResetUser) {
+    const code = String(randomInt(100000, 1000000));
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetCodeHash: this.hashCode(user.email, code, 'reset'),
+        resetExpiresAt: new Date(Date.now() + CODE_TTL_MS),
+        resetAttempts: 0,
+        resetSentAt: new Date(),
+      },
+    });
+    try {
+      await this.mail.sendPasswordResetCode(user.email, user.name, code);
+    } catch (e) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { resetSentAt: null } });
+      throw e;
+    }
+  }
+
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
@@ -82,7 +112,7 @@ export class AuthService {
       ? await this.prisma.user.update({ where: { id: existing.id }, data })
       : await this.prisma.user.create({ data: { ...data, email } });
 
-    if (!existing || !this.inCooldown(user)) await this.issueCode(user);
+    if (!existing || !this.inCooldown(user.verifySentAt)) await this.issueCode(user);
     return { email: user.email, requiresVerification: true };
   }
 
@@ -130,7 +160,7 @@ export class AuthService {
   // Always answers { ok: true } so the endpoint cannot be used to find registered emails
   async resendCode(dto: ResendCodeDto) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
-    if (!user || user.emailVerified || this.inCooldown(user)) return { ok: true };
+    if (!user || user.emailVerified || this.inCooldown(user.verifySentAt)) return { ok: true };
     await this.issueCode(user);
     return { ok: true };
   }
@@ -150,5 +180,80 @@ export class AuthService {
       });
     }
     return this.session(user);
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { name: dto.name.trim() },
+      select: { id: true, name: true, email: true },
+    });
+    return user;
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException();
+
+    // 400 (not 401): the frontend logs the user out on every 401
+    if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from the current one');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { password: await bcrypt.hash(dto.newPassword, 10) },
+    });
+    return { ok: true };
+  }
+
+  // Always answers { ok: true } so the endpoint cannot be used to find registered emails
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
+    if (!user || !user.emailVerified || this.inCooldown(user.resetSentAt)) return { ok: true };
+    await this.issueResetCode(user);
+    return { ok: true };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const email = dto.email.toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    const invalid = () => new BadRequestException('Invalid or expired code');
+
+    if (!user || !user.emailVerified) throw invalid();
+    if (!user.resetCodeHash || !user.resetExpiresAt || user.resetExpiresAt.getTime() < Date.now()) {
+      throw invalid();
+    }
+    if (user.resetAttempts >= MAX_ATTEMPTS) {
+      throw new BadRequestException('Too many wrong attempts. Please request a new code.');
+    }
+
+    const given = Buffer.from(this.hashCode(email, dto.code, 'reset'));
+    const stored = Buffer.from(user.resetCodeHash);
+    const match = given.length === stored.length && timingSafeEqual(given, stored);
+
+    if (!match) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { resetAttempts: { increment: 1 } },
+      });
+      throw invalid();
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: await bcrypt.hash(dto.newPassword, 10),
+        resetCodeHash: null,
+        resetExpiresAt: null,
+        resetAttempts: 0,
+        resetSentAt: null,
+      },
+    });
+    return { ok: true };
   }
 }

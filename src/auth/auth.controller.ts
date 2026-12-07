@@ -1,7 +1,17 @@
 import { BadRequestException, Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { CustomThemeDto, LoginDto, RegisterDto, ResendCodeDto, VerifyEmailDto } from './auth.dto';
+import {
+  ChangePasswordDto,
+  CustomThemeDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResendCodeDto,
+  ResetPasswordDto,
+  UpdateProfileDto,
+  VerifyEmailDto,
+} from './auth.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -37,6 +47,18 @@ export class AuthController {
     return this.auth.login(dto);
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto);
+  }
+
   // frontend can call this on page refresh to restore the session
   @UseGuards(JwtAuthGuard)
   @Get('me')
@@ -45,6 +67,19 @@ export class AuthController {
       where: { id: user.id },
       select: { id: true, name: true, email: true },
     });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  updateProfile(@CurrentUser() user: { id: string }, @Body() dto: UpdateProfileDto) {
+    return this.auth.updateProfile(user.id, dto);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseGuards(JwtAuthGuard)
+  @Patch('password')
+  changePassword(@CurrentUser() user: { id: string }, @Body() dto: ChangePasswordDto) {
+    return this.auth.changePassword(user.id, dto);
   }
 
   // saved settings of the "Custom" template: { color?, logo? }
