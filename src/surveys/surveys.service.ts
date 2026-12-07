@@ -57,7 +57,7 @@ export class SurveysService {
         title: dto.title.trim(),
         description: dto.description?.trim(),
         theme: dto.theme,
-        isQuestion: dto.isQuestion ? true : null,
+        isQuestion: !!dto.isQuestion,
         questions: validateQuestions(dto.questions ?? []) as any,
         ...(dto.deadline && {
           deadline: new Date(dto.deadline),
