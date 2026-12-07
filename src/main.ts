@@ -1,9 +1,14 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Render sits behind a proxy: trust the first hop so the throttler sees the real client IP
+  app.set('trust proxy', 1);
+
   app.setGlobalPrefix('api');
 
   const origins = (process.env.FRONTEND_URL || '')
