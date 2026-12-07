@@ -32,9 +32,17 @@ function cellValue(v: unknown) {
   return v ?? '';
 }
 
+function lateText(sec: number | null, min: number | null) {
+  const s = sec ?? (min ? min * 60 : 0);
+  if (!s) return '';
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m && r ? `${m} min ${r} sec` : m ? `${m} min` : `${r} sec`;
+}
+
 @Injectable()
 export class SurveysService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   private async findOwned(id: string, userId: string) {
     const survey = await this.prisma.survey.findFirst({ where: { id, userId } });
@@ -192,15 +200,25 @@ export class SurveysService {
       orderBy: { submittedAt: 'asc' },
     });
 
-    const hasDeadline = !!survey.deadline;
-    const header = ['Submitted At', ...(hasDeadline ? ['Late By (min)'] : []), ...questions.map((q) => q.label)]
+    const hasDeadline = !!survey.deadline || responses.some((r) => r.deadlineAt);
+    const header = [
+      'Submitted At',
+      ...(hasDeadline ? ['Deadline', 'Extra Minute(s)', 'Late By'] : []),
+      ...questions.map((q) => q.label),
+    ]
       .map(csvCell)
       .join(',');
     const rows = responses.map((r) => {
       const a = r.answers as Record<string, unknown>;
       return [
         r.submittedAt.toISOString(),
-        ...(hasDeadline ? [r.lateMinutes ?? 0] : []),
+        ...(hasDeadline
+          ? [
+            r.deadlineAt ? r.deadlineAt.toISOString() : '',
+            r.graceMinutes ? r.graceMinutes : '',
+            lateText(r.lateSeconds, r.lateMinutes),
+          ]
+          : []),
         ...questions.map((q) => cellValue(a[q.id])),
       ]
         .map(csvCell)

@@ -16,7 +16,7 @@ export class PublicController {
   constructor(
     private prisma: PrismaService,
     private uploads: UploadsService,
-  ) {}
+  ) { }
 
   private async findPublished(slug: string) {
     const survey = await this.prisma.survey.findUnique({ where: { slug } });
@@ -27,8 +27,8 @@ export class PublicController {
   }
 
   // Throws when the deadline (+ extra minutes) has passed. Returns how late the response is.
-  private openState(survey: { deadline: Date | null; graceMinutes: number }) {
-    const st = deadlineState(survey.deadline, survey.graceMinutes);
+  private openState(survey: { deadline: Date | null; graceMinutes: number }, now = Date.now()) {
+    const st = deadlineState(survey.deadline, survey.graceMinutes, now);
     if (st.state === 'closed') {
       throw new ForbiddenException({
         statusCode: 403,
@@ -45,9 +45,9 @@ export class PublicController {
     const owner =
       s.theme === 'custom'
         ? await this.prisma.user.findUnique({
-            where: { id: s.userId },
-            select: { customTheme: true },
-          })
+          where: { id: s.userId },
+          select: { customTheme: true },
+        })
         : null;
     // only what the respondent needs (no userId etc.)
     return {
@@ -79,13 +79,22 @@ export class PublicController {
     if (!body || typeof body !== 'object') {
       throw new BadRequestException('Invalid body');
     }
+    const now = Date.now(); // one timestamp for the late check and the saved time
     const survey = await this.findPublished(slug);
-    const { lateMinutes } = this.openState(survey);
+    const { lateMinutes, lateSeconds } = this.openState(survey, now);
     const clean = validateAnswers(survey.questions as unknown as Question[], body.answers);
 
     await this.prisma.response.create({
-      data: { surveyId: survey.id, answers: clean as any, lateMinutes: lateMinutes || null },
+      data: {
+        surveyId: survey.id,
+        answers: clean as any,
+        submittedAt: new Date(now),
+        lateMinutes: lateMinutes || null,
+        lateSeconds: lateSeconds || null,
+        deadlineAt: survey.deadline, // snapshot
+        graceMinutes: survey.deadline ? survey.graceMinutes : null, // snapshot
+      },
     });
-    return { success: true, message: 'Response submitted' };
+    return { success: true, message: 'Response submitted', lateSeconds };
   }
 }

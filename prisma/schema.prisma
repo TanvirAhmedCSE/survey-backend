@@ -47,12 +47,15 @@ model Survey {
 }
 
 model Response {
-  id          String   @id @default(uuid())
-  surveyId    String
-  survey      Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
-  answers     Json
-  submittedAt DateTime @default(now())
-  lateMinutes Int?     // set when submitted after the deadline (inside the extra minutes)
+  id           String   @id @default(uuid())
+  surveyId     String
+  survey       Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers      Json
+  submittedAt  DateTime @default(now())
+  lateMinutes  Int?     // set when submitted after the deadline (inside the extra minutes)
+  lateSeconds  Int?     // exact seconds after the deadline
+  deadlineAt   DateTime? // survey deadline at the time of submission
+  graceMinutes Int?      // extra minutes at the time of submission
 
   @@index([surveyId])
 }
