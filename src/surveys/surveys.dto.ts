@@ -1,5 +1,5 @@
 import {
-  IsArray, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
+  IsArray, IsBoolean, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
 export class CreateSurveyDto {
@@ -7,6 +7,11 @@ export class CreateSurveyDto {
   @MinLength(1)
   @MaxLength(200)
   title: string;
+
+  // true = "question" mode, missing/false = survey
+  @IsOptional()
+  @IsBoolean()
+  isQuestion?: boolean;
 
   @IsOptional()
   @IsString()
