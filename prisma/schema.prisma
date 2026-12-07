@@ -28,18 +28,20 @@ model User {
 }
 
 model Survey {
-  id          String     @id @default(uuid())
-  title       String
-  description String?
-  slug        String?    @unique // set when published
-  isPublished Boolean    @default(false)
-  theme       String?    // template id, null = classic
-  questions   Json       @default("[]")
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  responses   Response[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id           String     @id @default(uuid())
+  title        String
+  description  String?
+  slug         String?    @unique // set when published
+  isPublished  Boolean    @default(false)
+  theme        String?    // template id, null = classic
+  questions    Json       @default("[]")
+  deadline     DateTime?  // null = no deadline
+  graceMinutes Int        @default(0) // extra minutes after the deadline (0-10)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses    Response[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   @@index([userId])
 }
@@ -50,6 +52,7 @@ model Response {
   survey      Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   answers     Json
   submittedAt DateTime @default(now())
+  lateMinutes Int?     // set when submitted after the deadline (inside the extra minutes)
 
   @@index([surveyId])
 }

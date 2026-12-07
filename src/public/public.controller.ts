@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, NotFoundException, Param, Post,
+  BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post,
   UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Question, validateAnswers } from '../surveys/questions.util';
 import { UploadsService } from '../uploads/uploads.service';
 import { anyUpload } from '../uploads/upload.config';
+import { deadlineState } from '../surveys/deadline.util';
 
 // NO auth guard here: anyone with the link can open and submit.
 @Controller('public/surveys')
@@ -23,6 +24,19 @@ export class PublicController {
       throw new NotFoundException('Survey not found or not published');
     }
     return survey;
+  }
+
+  // Throws when the deadline (+ extra minutes) has passed. Returns how late the response is.
+  private openState(survey: { deadline: Date | null; graceMinutes: number }) {
+    const st = deadlineState(survey.deadline, survey.graceMinutes);
+    if (st.state === 'closed') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: 'This survey is closed. The deadline has passed.',
+        code: 'SURVEY_CLOSED',
+      });
+    }
+    return st;
   }
 
   @Get(':slug')
@@ -42,6 +56,9 @@ export class PublicController {
       questions: s.questions,
       theme: s.theme,
       custom: owner?.customTheme ?? null,
+      deadline: s.deadline,
+      graceMinutes: s.graceMinutes,
+      serverNow: new Date().toISOString(), // lets the browser correct a wrong device clock
     };
   }
 
@@ -50,7 +67,7 @@ export class PublicController {
   @Post(':slug/upload')
   @UseInterceptors(FileInterceptor('file', anyUpload))
   async upload(@Param('slug') slug: string, @UploadedFile() file: Express.Multer.File) {
-    await this.findPublished(slug);
+    this.openState(await this.findPublished(slug));
     if (!file) throw new BadRequestException('No file');
     return this.uploads.upload(file, `responses/${slug}`);
   }
@@ -63,10 +80,11 @@ export class PublicController {
       throw new BadRequestException('Invalid body');
     }
     const survey = await this.findPublished(slug);
+    const { lateMinutes } = this.openState(survey);
     const clean = validateAnswers(survey.questions as unknown as Question[], body.answers);
 
     await this.prisma.response.create({
-      data: { surveyId: survey.id, answers: clean as any },
+      data: { surveyId: survey.id, answers: clean as any, lateMinutes: lateMinutes || null },
     });
     return { success: true, message: 'Response submitted' };
   }

@@ -50,6 +50,10 @@ export class SurveysService {
         description: dto.description?.trim(),
         theme: dto.theme,
         questions: validateQuestions(dto.questions ?? []) as any,
+        ...(dto.deadline && {
+          deadline: new Date(dto.deadline),
+          graceMinutes: dto.graceMinutes ?? 0,
+        }),
       },
     });
   }
@@ -85,6 +89,10 @@ export class SurveysService {
         ...(dto.theme !== undefined && { theme: dto.theme }),
         ...(dto.questions !== undefined && {
           questions: validateQuestions(dto.questions) as any,
+        }),
+        ...(dto.deadline !== undefined && {
+          deadline: dto.deadline ? new Date(dto.deadline) : null,
+          graceMinutes: dto.deadline ? dto.graceMinutes ?? 0 : 0,
         }),
       },
     });
@@ -165,7 +173,12 @@ export class SurveysService {
       orderBy: { submittedAt: 'desc' },
     });
     return {
-      survey: { id: survey.id, title: survey.title, questions: survey.questions },
+      survey: {
+        id: survey.id,
+        title: survey.title,
+        questions: survey.questions,
+        deadline: survey.deadline,
+      },
       total: responses.length,
       responses,
     };
@@ -179,12 +192,17 @@ export class SurveysService {
       orderBy: { submittedAt: 'asc' },
     });
 
-    const header = ['Submitted At', ...questions.map((q) => q.label)]
+    const hasDeadline = !!survey.deadline;
+    const header = ['Submitted At', ...(hasDeadline ? ['Late By (min)'] : []), ...questions.map((q) => q.label)]
       .map(csvCell)
       .join(',');
     const rows = responses.map((r) => {
       const a = r.answers as Record<string, unknown>;
-      return [r.submittedAt.toISOString(), ...questions.map((q) => cellValue(a[q.id]))]
+      return [
+        r.submittedAt.toISOString(),
+        ...(hasDeadline ? [r.lateMinutes ?? 0] : []),
+        ...questions.map((q) => cellValue(a[q.id])),
+      ]
         .map(csvCell)
         .join(',');
     });

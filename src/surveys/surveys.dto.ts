@@ -1,4 +1,6 @@
-import { IsArray, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  IsArray, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
+} from 'class-validator';
 
 export class CreateSurveyDto {
   @IsString()
@@ -18,6 +20,18 @@ export class CreateSurveyDto {
   @IsOptional()
   @Matches(/^[a-z0-9-]{1,30}$/)
   theme?: string;
+
+  // ISO date-time (UTC). null / missing = no deadline
+  @IsOptional()
+  @IsISO8601()
+  deadline?: string | null;
+
+  // extra minutes after the deadline (0-10)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  graceMinutes?: number;
 }
 
 export class PublishDto {
@@ -46,4 +60,14 @@ export class UpdateSurveyDto {
   @IsOptional()
   @Matches(/^[a-z0-9-]{1,30}$/)
   theme?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  deadline?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  graceMinutes?: number;
 }
