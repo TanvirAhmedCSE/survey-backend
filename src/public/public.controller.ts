@@ -55,6 +55,7 @@ export class PublicController {
       description: s.description,
       questions: s.questions,
       theme: s.theme,
+      isQuestion: s.isQuestion === true,
       custom: owner?.customTheme ?? null,
       deadline: s.deadline,
       graceMinutes: s.graceMinutes,

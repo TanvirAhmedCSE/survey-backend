@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Param, Patch, Post, Res, UseGuards,
+  Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, UseGuards,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -20,8 +20,8 @@ export class SurveysController {
   }
 
   @Get()
-  list(@CurrentUser() u: U) {
-    return this.surveys.list(u.id);
+  list(@CurrentUser() u: U, @Query('type') type?: string) {
+    return this.surveys.list(u.id, type === 'question');
   }
 
   @Get(':id')

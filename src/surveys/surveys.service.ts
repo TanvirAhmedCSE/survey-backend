@@ -57,6 +57,7 @@ export class SurveysService {
         title: dto.title.trim(),
         description: dto.description?.trim(),
         theme: dto.theme,
+        isQuestion: dto.isQuestion ? true : null,
         questions: validateQuestions(dto.questions ?? []) as any,
         ...(dto.deadline && {
           deadline: new Date(dto.deadline),
@@ -66,9 +67,14 @@ export class SurveysService {
     });
   }
 
-  list(userId: string) {
+  list(userId: string, isQuestion = false) {
     return this.prisma.survey.findMany({
-      where: { userId },
+      where: {
+        userId,
+        ...(isQuestion
+          ? { isQuestion: true }
+          : { OR: [{ isQuestion: null }, { isQuestion: false }] }),
+      },
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true,
@@ -78,6 +84,7 @@ export class SurveysService {
         isPublished: true,
         createdAt: true,
         updatedAt: true,
+        isQuestion: true,
         _count: { select: { responses: true } },
       },
     });
@@ -148,6 +155,7 @@ export class SurveysService {
         title: `${s.title} (Copy)`.slice(0, 200),
         description: s.description,
         theme: s.theme,
+        isQuestion: s.isQuestion,
         questions: s.questions as any,
         // copy is a draft: no slug, not published
       },
@@ -186,6 +194,7 @@ export class SurveysService {
         title: survey.title,
         questions: survey.questions,
         deadline: survey.deadline,
+        isQuestion: survey.isQuestion,
       },
       total: responses.length,
       responses,
