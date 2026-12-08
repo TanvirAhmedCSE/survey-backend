@@ -25,7 +25,7 @@ export class MailService {
           accept: 'application/json',
         },
         body: JSON.stringify({
-          sender: { email: senderEmail, name: process.env.BREVO_SENDER_NAME || 'Survey Builder' },
+          sender: { email: senderEmail, name: process.env.BREVO_SENDER_NAME || 'Survey & Question Builder' },
           to: [{ email: to, name }],
           subject,
           htmlContent,
@@ -59,9 +59,9 @@ export class MailService {
     return this.send(
       to,
       name,
-      `${code} is your Survey Builder verification code`,
+      `${code} is your Survey & Question Builder verification code`,
       this.codeHtml(name, 'Verify your email', code, 'This code expires in 10 minutes. If you did not sign up, you can ignore this email.'),
-      `Your Survey Builder verification code is ${code}. It expires in 10 minutes.`,
+      `Your Survey & Question Builder verification code is ${code}. It expires in 10 minutes.`,
     );
   }
 
@@ -69,9 +69,9 @@ export class MailService {
     return this.send(
       to,
       name,
-      `${code} is your Survey Builder password reset code`,
+      `${code} is your Survey & Question Builder password reset code`,
       this.codeHtml(name, 'Reset your password', code, 'This code expires in 10 minutes. If you did not ask for a reset, you can ignore this email. Your password will not change.'),
-      `Your Survey Builder password reset code is ${code}. It expires in 10 minutes.`,
+      `Your Survey & Question Builder password reset code is ${code}. It expires in 10 minutes.`,
     );
   }
 }
