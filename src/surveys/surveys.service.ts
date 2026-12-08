@@ -210,9 +210,10 @@ export class SurveysService {
     });
 
     const hasDeadline = !!survey.deadline || responses.some((r) => r.deadlineAt);
+    const showGrace = survey.isQuestion === true; // survey mode has no extra time
     const header = [
       'Submitted At',
-      ...(hasDeadline ? ['Deadline', 'Extra Minute(s)', 'Late By'] : []),
+      ...(hasDeadline ? ['Deadline', ...(showGrace ? ['Extra Minute(s)', 'Late By'] : [])] : []),
       ...questions.map((q) => q.label),
     ]
       .map(csvCell)
@@ -224,8 +225,9 @@ export class SurveysService {
         ...(hasDeadline
           ? [
             r.deadlineAt ? r.deadlineAt.toISOString() : '',
-            r.graceMinutes ? r.graceMinutes : '',
-            lateText(r.lateSeconds, r.lateMinutes),
+            ...(showGrace
+              ? [r.graceMinutes ? r.graceMinutes : '', lateText(r.lateSeconds, r.lateMinutes)]
+              : []),
           ]
           : []),
         ...questions.map((q) => cellValue(a[q.id])),
