@@ -16,6 +16,7 @@ export interface Question {
   label: string;
   description?: string;
   image?: string; // Cloudinary URL
+  images?: string[]; // Cloudinary URLs, max 3 (oldest first)
   required?: boolean;
   options?: string[]; // mcq, checkbox, dropdown
   scale?: { min: number; max: number; minLabel?: string; maxLabel?: string };
@@ -29,6 +30,7 @@ const TYPES: QuestionType[] = [
 ];
 const CHOICE: QuestionType[] = ['mcq', 'checkbox', 'dropdown'];
 const MAX_QUESTIONS = 100;
+const MAX_IMAGES = 3;
 const MAX_TEXT = 2000;
 const MAX_PARAGRAPH = 5000;
 
@@ -91,12 +93,15 @@ export function validateQuestions(input: unknown): Question[] {
       q.description = raw.description.trim();
     }
 
-    if (raw.image) {
-      if (!isCloudUrl(raw.image)) {
-        throw new BadRequestException(`Question ${n}: image must be an uploaded image`);
-      }
-      q.image = raw.image;
+    // old single `image` is still accepted and saved as `images`
+    const imgs: unknown[] = Array.isArray(raw.images) ? raw.images : raw.image ? [raw.image] : [];
+    if (imgs.length > MAX_IMAGES) {
+      throw new BadRequestException(`Question ${n}: max ${MAX_IMAGES} images allowed`);
     }
+    if (imgs.some((u) => !isCloudUrl(u))) {
+      throw new BadRequestException(`Question ${n}: images must be uploaded images`);
+    }
+    if (imgs.length) q.images = imgs as string[];
 
     if (CHOICE.includes(raw.type)) {
       if (
