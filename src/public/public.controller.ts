@@ -53,6 +53,7 @@ export class PublicController {
     return {
       title: s.title,
       description: s.description,
+      rules: s.rules,
       questions: s.questions,
       theme: s.theme,
       isQuestion: s.isQuestion === true,

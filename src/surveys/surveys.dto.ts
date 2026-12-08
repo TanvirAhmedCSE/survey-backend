@@ -15,6 +15,11 @@ export class CreateSurveyDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(3000)
+  rules?: string | null;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(1000)
   description?: string;
 
@@ -52,6 +57,11 @@ export class UpdateSurveyDto {
   @MinLength(1)
   @MaxLength(200)
   title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3000)
+  rules?: string | null;
 
   @IsOptional()
   @IsString()

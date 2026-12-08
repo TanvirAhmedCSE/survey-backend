@@ -56,6 +56,7 @@ export class SurveysService {
         userId,
         title: dto.title.trim(),
         description: dto.description?.trim(),
+        rules: dto.rules?.trim() || null,
         theme: dto.theme,
         isQuestion: !!dto.isQuestion,
         questions: validateQuestions(dto.questions ?? []) as any,
@@ -101,6 +102,7 @@ export class SurveysService {
       data: {
         ...(dto.title !== undefined && { title: dto.title.trim() }),
         ...(dto.description !== undefined && { description: dto.description.trim() }),
+        ...(dto.rules !== undefined && { rules: dto.rules?.trim() || null }),
         ...(dto.theme !== undefined && { theme: dto.theme }),
         ...(dto.questions !== undefined && {
           questions: validateQuestions(dto.questions) as any,
@@ -154,6 +156,7 @@ export class SurveysService {
         userId,
         title: `${s.title} (Copy)`.slice(0, 200),
         description: s.description,
+        rules: s.rules,
         theme: s.theme,
         isQuestion: s.isQuestion,
         questions: s.questions as any,
@@ -236,7 +239,12 @@ export class SurveysService {
         .join(',');
     });
     // BOM so Excel shows Bangla text correctly
-    return { filename: `${survey.slug ?? survey.id}.csv`, csv: '\uFEFF' + [header, ...rows].join('\n') };
+    // rules go on top (multi-line is kept inside one quoted cell), then a blank line
+    const rulesRows = survey.rules ? [[csvCell('Rules'), csvCell(survey.rules)].join(','), ''] : [];
+    return {
+      filename: `${survey.slug ?? survey.id}.csv`,
+      csv: '\uFEFF' + [...rulesRows, header, ...rows].join('\n'),
+    };
   }
 
   // Summary for charts: count per MCQ option, rating avg/distribution
