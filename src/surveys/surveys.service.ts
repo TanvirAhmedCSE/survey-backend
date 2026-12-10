@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSurveyDto, UpdateSurveyDto } from './surveys.dto';
 import { Question, validateQuestions } from './questions.util';
+import { totals, validateMarks } from './marking.util';
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -59,7 +60,8 @@ export class SurveysService {
         rules: dto.rules?.trim() || null,
         theme: dto.theme,
         isQuestion: !!dto.isQuestion,
-        questions: validateQuestions(dto.questions ?? []) as any,
+        marking: dto.isQuestion ? dto.marking ?? 'manual' : null,
+        questions: validateQuestions(dto.questions ?? [], dto.isQuestion ? dto.marking : null) as any,
         ...(dto.deadline && {
           deadline: new Date(dto.deadline),
           graceMinutes: dto.graceMinutes ?? 0,
@@ -96,7 +98,8 @@ export class SurveysService {
   }
 
   async update(id: string, userId: string, dto: UpdateSurveyDto) {
-    await this.findOwned(id, userId);
+    const current = await this.findOwned(id, userId);
+    const marking = current.isQuestion ? dto.marking ?? current.marking : null;
     return this.prisma.survey.update({
       where: { id },
       data: {
@@ -105,8 +108,9 @@ export class SurveysService {
         ...(dto.rules !== undefined && { rules: dto.rules?.trim() || null }),
         ...(dto.theme !== undefined && { theme: dto.theme }),
         ...(dto.questions !== undefined && {
-          questions: validateQuestions(dto.questions) as any,
+          questions: validateQuestions(dto.questions, marking) as any,
         }),
+        marking,
         ...(dto.deadline !== undefined && {
           deadline: dto.deadline ? new Date(dto.deadline) : null,
           graceMinutes: dto.deadline ? dto.graceMinutes ?? 0 : 0,
@@ -159,6 +163,7 @@ export class SurveysService {
         rules: s.rules,
         theme: s.theme,
         isQuestion: s.isQuestion,
+        marking: s.marking,
         questions: s.questions as any,
         // copy is a draft: no slug, not published
       },
@@ -172,6 +177,17 @@ export class SurveysService {
     });
     if (!count) throw new NotFoundException('Response not found');
     return { deleted: true };
+  }
+
+  async setMarks(id: string, userId: string, responseId: string, marks: Record<string, any>) {
+    const survey = await this.findOwned(id, userId);
+    const clean = validateMarks(survey.questions as unknown as Question[], marks);
+    const { count } = await this.prisma.response.updateMany({
+      where: { id: responseId, surveyId: id },
+      data: { marks: clean },
+    });
+    if (!count) throw new NotFoundException('Response not found');
+    return { marks: clean };
   }
 
   async unpublish(id: string, userId: string) {
@@ -198,6 +214,7 @@ export class SurveysService {
         questions: survey.questions,
         deadline: survey.deadline,
         isQuestion: survey.isQuestion,
+        marking: survey.marking,
       },
       total: responses.length,
       responses,
@@ -218,6 +235,7 @@ export class SurveysService {
       'Submitted At',
       ...(hasDeadline ? ['Deadline', ...(showGrace ? ['Extra Minute(s)', 'Late By'] : [])] : []),
       ...questions.map((q) => q.label),
+      ...(showGrace ? ['Right Answers', 'Wrong Answers', 'Tracked Marks', 'Total Marks'] : []),
     ]
       .map(csvCell)
       .join(',');
@@ -234,6 +252,7 @@ export class SurveysService {
           ]
           : []),
         ...questions.map((q) => cellValue(a[q.id])),
+        ...(showGrace ? Object.values(totals(r.marks)) : []),
       ]
         .map(csvCell)
         .join(',');

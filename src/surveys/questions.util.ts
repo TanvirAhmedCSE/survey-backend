@@ -22,6 +22,8 @@ export interface Question {
   scale?: { min: number; max: number; minLabel?: string; maxLabel?: string };
   maxFiles?: number; // file
   condition?: Condition;
+  marks?: number;
+  answer?: string | string[]; // correct answer, never sent to respondents
 }
 
 const TYPES: QuestionType[] = [
@@ -48,7 +50,8 @@ export function isCloudUrl(u: unknown): u is string {
 const label40 = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
 
 /** Validates the survey structure sent by the form builder (creator side). */
-export function validateQuestions(input: unknown): Question[] {
+export function validateQuestions(input: unknown, marking?: string | null): Question[] {
+  const tracked = marking === 'reveal' || marking === 'hidden';
   if (!Array.isArray(input)) {
     throw new BadRequestException('questions must be an array');
   }
@@ -161,6 +164,17 @@ export function validateQuestions(input: unknown): Question[] {
         ...(c.equals !== undefined && { equals: c.equals }),
         ...(c.notEquals !== undefined && { notEquals: c.notEquals }),
       };
+    }
+
+    if (typeof raw.marks === 'number' && raw.marks > 0 && raw.marks <= 1000) q.marks = raw.marks;
+    const a = raw.answer;
+    let valid = typeof a === 'string' && !!a.trim() && a.length <= MAX_PARAGRAPH;
+    if (q.type === 'checkbox') valid = Array.isArray(a) && a.length > 0 && a.every((x: any) => q.options!.includes(x));
+    else if (q.options) valid = q.options.includes(a);
+    if (valid && q.type !== 'file') q.answer = a;
+    // text, paragraph, file are optional; rating and scale are survey-only
+    if (tracked && [...CHOICE, 'date', 'time'].includes(q.type) && (!q.marks || q.answer === undefined)) {
+      throw new BadRequestException(`Question ${n}: set the correct answer and marks`);
     }
 
     seen.add(q.id);

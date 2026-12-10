@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Question, validateAnswers } from '../surveys/questions.util';
 import { UploadsService } from '../uploads/uploads.service';
 import { anyUpload } from '../uploads/upload.config';
+import { autoMarks, totals } from '../surveys/marking.util';
 import { deadlineState } from '../surveys/deadline.util';
 
 // NO auth guard here: anyone with the link can open and submit.
@@ -54,7 +55,8 @@ export class PublicController {
       title: s.title,
       description: s.description,
       rules: s.rules,
-      questions: s.questions,
+      // never send the answer key to respondents
+      questions: (s.questions as any[]).map(({ answer, marks, ...q }) => q),
       theme: s.theme,
       isQuestion: s.isQuestion === true,
       custom: owner?.customTheme ?? null,
@@ -85,11 +87,25 @@ export class PublicController {
     const survey = await this.findPublished(slug);
     const { lateMinutes, lateSeconds } = this.openState(survey, now);
     const clean = validateAnswers(survey.questions as unknown as Question[], body.answers);
+    const questions = survey.questions as unknown as Question[];
+    // visible = every question whose condition passes (answered or not)
+    const shown = new Set<string>();
+    for (const q of questions) {
+      const c = q.condition;
+      const a = c ? clean[c.questionId] : undefined;
+      const has = (x: any) => (Array.isArray(a) ? a.map(String).includes(String(x)) : String(a) === String(x));
+      if (!c || (shown.has(c.questionId) && (c.equals !== undefined ? has(c.equals) : a !== undefined && !has(c.notEquals)))) shown.add(q.id);
+    }
+    const tracked = survey.marking === 'reveal' || survey.marking === 'hidden';
+    const marks = !survey.isQuestion ? undefined
+      : tracked ? autoMarks(questions, clean, shown)
+      : Object.fromEntries([...shown].map((id) => [id, { got: 0, max: 0 }]));
 
     await this.prisma.response.create({
       data: {
         surveyId: survey.id,
         answers: clean as any,
+        marks,
         submittedAt: new Date(now),
         lateMinutes: lateMinutes || null,
         lateSeconds: lateSeconds || null,
@@ -97,6 +113,9 @@ export class PublicController {
         graceMinutes: survey.deadline ? survey.graceMinutes : null, // snapshot
       },
     });
-    return { success: true, message: 'Response submitted', lateSeconds };
+    return {
+      success: true, message: 'Response submitted', lateSeconds,
+      ...(survey.marking === 'reveal' && { score: totals(marks) }),
+    };
   }
 }

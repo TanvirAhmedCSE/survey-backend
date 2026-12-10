@@ -1,0 +1,2 @@
+ALTER TABLE "Survey" ADD COLUMN "marking" TEXT;
+ALTER TABLE "Response" ADD COLUMN "marks" JSONB;

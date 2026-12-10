@@ -1,5 +1,5 @@
 import {
-  IsArray, IsBoolean, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
+  IsArray, IsBoolean, IsIn, IsObject, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
 export class CreateSurveyDto {
@@ -12,6 +12,10 @@ export class CreateSurveyDto {
   @IsOptional()
   @IsBoolean()
   isQuestion?: boolean;
+
+  @IsOptional()
+  @IsIn(['manual', 'reveal', 'hidden'])
+  marking?: string;
 
   @IsOptional()
   @IsString()
@@ -59,6 +63,10 @@ export class UpdateSurveyDto {
   title?: string;
 
   @IsOptional()
+  @IsIn(['manual', 'reveal', 'hidden'])
+  marking?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(3000)
   rules?: string | null;
@@ -85,4 +93,9 @@ export class UpdateSurveyDto {
   @Min(0)
   @Max(10)
   graceMinutes?: number;
+}
+
+export class MarksDto {
+  @IsObject()
+  marks: Record<string, any>;
 }

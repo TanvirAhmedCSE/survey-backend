@@ -5,7 +5,7 @@ import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SurveysService } from './surveys.service';
-import { CreateSurveyDto, PublishDto, UpdateSurveyDto } from './surveys.dto';
+import { CreateSurveyDto, MarksDto, PublishDto, UpdateSurveyDto } from './surveys.dto';
 
 type U = { id: string };
 
@@ -51,6 +51,16 @@ export class SurveysController {
     @Param('responseId') responseId: string,
   ) {
     return this.surveys.deleteResponse(id, u.id, responseId);
+  }
+
+  @Patch(':id/responses/:responseId/marks')
+  setMarks(
+    @CurrentUser() u: U,
+    @Param('id') id: string,
+    @Param('responseId') responseId: string,
+    @Body() dto: MarksDto,
+  ) {
+    return this.surveys.setMarks(id, u.id, responseId, dto.marks);
   }
 
   @Patch(':id/unpublish')

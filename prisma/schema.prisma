@@ -30,6 +30,7 @@ model User {
 model Survey {
   isQuestion   Boolean?   // null/false = survey, true = question
   rules        String?
+  marking      String?    // manual (null) | reveal | hidden
   id           String     @id @default(uuid())
   title        String
   description  String?
@@ -53,6 +54,7 @@ model Response {
   surveyId     String
   survey       Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   answers      Json
+  marks        Json?    // { questionId: { got, max } }, got null = not checked yet
   submittedAt  DateTime @default(now())
   lateMinutes  Int?     // set when submitted after the deadline (inside the extra minutes)
   lateSeconds  Int?     // exact seconds after the deadline
