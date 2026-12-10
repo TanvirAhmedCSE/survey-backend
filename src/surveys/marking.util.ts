@@ -24,12 +24,18 @@ export function autoMarks(questions: Question[], answers: Record<string, any>, s
   return out;
 }
 
-export function totals(marks: unknown) {
-  const t = { right: 0, wrong: 0, got: 0, total: 0 };
-  for (const m of Object.values((marks ?? {}) as Marks)) {
+export function totals(marks: unknown, questions: Question[] = []) {
+  const skip = new Set(questions.filter((q) => q.notQuestion).map((q) => q.id));
+  const t = { right: 0, partial: 0, wrong: 0, got: 0, total: 0 }; // order = column order
+  for (const [id, m] of Object.entries((marks ?? {}) as Marks)) {
+    if (skip.has(id)) continue;
     t.total += m.max;
     t.got += m.got ?? 0;
-    if (m.max > 0 && m.got !== null) m.got >= m.max ? t.right++ : t.wrong++;
+    if (m.max > 0 && m.got !== null) {
+      if (m.got >= m.max) t.right++;
+      else if (m.got > 0) t.partial++;
+      else t.wrong++;
+    }
   }
   return t;
 }

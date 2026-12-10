@@ -14,6 +14,7 @@ export interface Question {
   id: string;
   type: QuestionType;
   label: string;
+  notQuestion?: boolean; // Name, ID etc: no marks, not counted
   description?: string;
   image?: string; // Cloudinary URL
   images?: string[]; // Cloudinary URLs, max 3 (oldest first)
@@ -166,15 +167,19 @@ export function validateQuestions(input: unknown, marking?: string | null): Ques
       };
     }
 
-    if (typeof raw.marks === 'number' && raw.marks > 0 && raw.marks <= 1000) q.marks = raw.marks;
-    const a = raw.answer;
-    let valid = typeof a === 'string' && !!a.trim() && a.length <= MAX_PARAGRAPH;
-    if (q.type === 'checkbox') valid = Array.isArray(a) && a.length > 0 && a.every((x: any) => q.options!.includes(x));
-    else if (q.options) valid = q.options.includes(a);
-    if (valid && q.type !== 'file') q.answer = a;
-    // text, paragraph, file are optional; rating and scale are survey-only
-    if (tracked && [...CHOICE, 'date', 'time'].includes(q.type) && (!q.marks || q.answer === undefined)) {
-      throw new BadRequestException(`Question ${n}: set the correct answer and marks`);
+    if (raw.notQuestion === true) {
+      q.notQuestion = true; // no answer key, no marks
+    } else {
+      if (typeof raw.marks === 'number' && raw.marks > 0 && raw.marks <= 1000) q.marks = raw.marks;
+      const a = raw.answer;
+      let valid = typeof a === 'string' && !!a.trim() && a.length <= MAX_PARAGRAPH;
+      if (q.type === 'checkbox') valid = Array.isArray(a) && a.length > 0 && a.every((x: any) => q.options!.includes(x));
+      else if (q.options) valid = q.options.includes(a);
+      if (valid && q.type !== 'file') q.answer = a;
+      // text, paragraph, file are optional; rating and scale are survey-only
+      if (tracked && [...CHOICE, 'date', 'time'].includes(q.type) && (!q.marks || q.answer === undefined)) {
+        throw new BadRequestException(`Question ${n}: set the correct answer and marks`);
+      }
     }
 
     seen.add(q.id);

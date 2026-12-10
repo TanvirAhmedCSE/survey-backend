@@ -235,7 +235,7 @@ export class SurveysService {
       'Submitted At',
       ...(hasDeadline ? ['Deadline', ...(showGrace ? ['Extra Minute(s)', 'Late By'] : [])] : []),
       ...questions.map((q) => q.label),
-      ...(showGrace ? ['Right Answers', 'Wrong Answers', 'Tracked Marks', 'Total Marks'] : []),
+      ...(showGrace ? ['Right Answers', 'Partially Right Answers', 'Wrong Answers', 'Tracked Marks', 'Total Marks'] : []),
     ]
       .map(csvCell)
       .join(',');
@@ -252,7 +252,7 @@ export class SurveysService {
           ]
           : []),
         ...questions.map((q) => cellValue(a[q.id])),
-        ...(showGrace ? Object.values(totals(r.marks)) : []),
+        ...(showGrace ? Object.values(totals(r.marks, questions)) : []),
       ]
         .map(csvCell)
         .join(',');

@@ -96,6 +96,10 @@ export class PublicController {
       const has = (x: any) => (Array.isArray(a) ? a.map(String).includes(String(x)) : String(a) === String(x));
       if (!c || (shown.has(c.questionId) && (c.equals !== undefined ? has(c.equals) : a !== undefined && !has(c.notEquals)))) shown.add(q.id);
     }
+    
+    // not-questions get no marks (done after the loop so conditions still work)
+    questions.forEach((q) => q.notQuestion && shown.delete(q.id));
+
     const tracked = survey.marking === 'reveal' || survey.marking === 'hidden';
     const marks = !survey.isQuestion ? undefined
       : tracked ? autoMarks(questions, clean, shown)
