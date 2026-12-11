@@ -280,12 +280,22 @@ export class SurveysService {
         .map(csvCell)
         .join(',');
     });
+        const sortLabels: Record<string, string> = {
+      high: 'Highest to Lowest Marks',
+      low: 'Lowest to Highest Marks',
+      latest: 'Latest Submission',
+      oldest: 'Oldest Submission',
+    };
     // BOM so Excel shows Bangla text correctly
-    // rules go on top (multi-line is kept inside one quoted cell), then a blank line
-    const rulesRows = survey.rules ? [[csvCell('Rules'), csvCell(survey.rules)].join(','), ''] : [];
+    // rules and sort order go on top, then a blank line
+    const topRows = [
+      ...(survey.rules ? [[csvCell('Rules'), csvCell(survey.rules)].join(',')] : []),
+      [csvCell('Sort by'), csvCell(sortLabels[sort] ?? sortLabels.latest)].join(','),
+      '',
+    ];
     return {
       filename: `${survey.slug ?? survey.id}.csv`,
-      csv: '\uFEFF' + [...rulesRows, header, ...rows].join('\n'),
+      csv: '\uFEFF' + [...topRows, header, ...rows].join('\n'),
     };
   }
 
