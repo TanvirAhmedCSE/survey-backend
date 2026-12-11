@@ -15,6 +15,7 @@ export interface Question {
   type: QuestionType;
   label: string;
   notQuestion?: boolean; // Name, ID etc: no marks, not counted
+  role?: 'name' | 'id'; // only for notQuestion items: used for the merit list
   description?: string;
   image?: string; // Cloudinary URL
   images?: string[]; // Cloudinary URLs, max 3 (oldest first)
@@ -169,6 +170,7 @@ export function validateQuestions(input: unknown, marking?: string | null): Ques
 
     if (raw.notQuestion === true) {
       q.notQuestion = true; // no answer key, no marks
+      if (raw.role === 'name' || raw.role === 'id') q.role = raw.role;
     } else {
       if (typeof raw.marks === 'number' && raw.marks > 0 && raw.marks <= 1000) q.marks = raw.marks;
       const a = raw.answer;
