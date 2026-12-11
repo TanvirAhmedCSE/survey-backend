@@ -79,8 +79,13 @@ export class SurveysController {
   }
 
   @Get(':id/responses/export')
-  async exportCsv(@CurrentUser() u: U, @Param('id') id: string, @Res() res: Response) {
-    const { filename, csv } = await this.surveys.exportCsv(id, u.id);
+  async exportCsv(
+    @CurrentUser() u: U,
+    @Param('id') id: string,
+    @Query('sort') sort: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { filename, csv } = await this.surveys.exportCsv(id, u.id, sort);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);

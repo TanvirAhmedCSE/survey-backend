@@ -236,13 +236,18 @@ export class SurveysService {
     };
   }
 
-  async exportCsv(id: string, userId: string) {
+  async exportCsv(id: string, userId: string, sort = 'latest') {
     const survey = await this.findOwned(id, userId);
     const questions = survey.questions as unknown as Question[];
     const responses = await this.prisma.response.findMany({
       where: { surveyId: id },
-      orderBy: { submittedAt: 'asc' },
+      orderBy: { submittedAt: 'desc' },
     });
+
+    const finalOf = (r: (typeof responses)[number]) => totals(r.marks, questions, r).final;
+    if (sort === 'high') responses.sort((a, b) => finalOf(b) - finalOf(a));
+    else if (sort === 'low') responses.sort((a, b) => finalOf(a) - finalOf(b));
+    else if (sort === 'oldest') responses.reverse();
 
     const hasDeadline = !!survey.deadline || responses.some((r) => r.deadlineAt);
     const showGrace = survey.isQuestion === true; // survey mode has no extra time
