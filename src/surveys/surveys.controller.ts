@@ -63,6 +63,15 @@ export class SurveysController {
     return this.surveys.setMarks(id, u.id, responseId, dto.marks);
   }
 
+  @Patch(':id/responses/:responseId/checked')
+  markChecked(
+    @CurrentUser() u: U,
+    @Param('id') id: string,
+    @Param('responseId') responseId: string,
+  ) {
+    return this.surveys.markChecked(id, u.id, responseId);
+  }
+
   @Patch(':id/unpublish')
   unpublish(@CurrentUser() u: U, @Param('id') id: string) {
     return this.surveys.unpublish(id, u.id);

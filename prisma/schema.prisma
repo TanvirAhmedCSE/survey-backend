@@ -63,6 +63,7 @@ model Response {
   deadlineAt    DateTime? // survey deadline at the time of submission
   graceMinutes  Int?      // extra minutes at the time of submission
   lateDeductPct Float?    // deduction % at the time of submission
+  checked       Boolean   @default(false) // teacher finished checking (manual / hidden marking)
 
   @@index([surveyId])
 }

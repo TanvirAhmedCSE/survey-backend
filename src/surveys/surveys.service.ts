@@ -197,12 +197,27 @@ export class SurveysService {
   async setMarks(id: string, userId: string, responseId: string, marks: Record<string, any>) {
     const survey = await this.findOwned(id, userId);
     const clean = validateMarks(survey.questions as unknown as Question[], marks);
+    const res = await this.prisma.response.findFirst({
+      where: { id: responseId, surveyId: id },
+      select: { checked: true },
+    });
+    if (!res) throw new NotFoundException('Response not found');
+    if (res.checked) throw new BadRequestException('This response is already marked as checked');
+    await this.prisma.response.update({ where: { id: responseId }, data: { marks: clean } });
+    return { marks: clean };
+  }
+
+  async markChecked(id: string, userId: string, responseId: string) {
+    const survey = await this.findOwned(id, userId);
+    if (!survey.isQuestion || survey.marking === 'reveal') {
+      throw new BadRequestException('Not available for this form');
+    }
     const { count } = await this.prisma.response.updateMany({
       where: { id: responseId, surveyId: id },
-      data: { marks: clean },
+      data: { checked: true },
     });
     if (!count) throw new NotFoundException('Response not found');
-    return { marks: clean };
+    return { checked: true };
   }
 
   async unpublish(id: string, userId: string) {
