@@ -41,6 +41,12 @@ function lateText(sec: number | null, min: number | null) {
   return m && r ? `${m} min ${r} sec` : m ? `${m} min` : `${r} sec`;
 }
 
+function checkWindow(start?: Date | string | null, end?: Date | string | null) {
+  if (start && end && new Date(start) >= new Date(end)) {
+    throw new BadRequestException('Start time must be before the deadline');
+  }
+}
+
 @Injectable()
 export class SurveysService {
   constructor(private prisma: PrismaService) { }
@@ -51,7 +57,8 @@ export class SurveysService {
     return survey;
   }
 
-  create(userId: string, dto: CreateSurveyDto) {
+  async create(userId: string, dto: CreateSurveyDto) {
+    checkWindow(dto.startAt, dto.deadline);
     return this.prisma.survey.create({
       data: {
         userId,
@@ -62,6 +69,8 @@ export class SurveysService {
         isQuestion: !!dto.isQuestion,
         marking: dto.isQuestion ? dto.marking ?? 'manual' : null,
         questions: validateQuestions(dto.questions ?? [], dto.isQuestion ? dto.marking : null) as any,
+        startAt: dto.startAt ? new Date(dto.startAt) : null,
+        lateDeductPct: dto.isQuestion && dto.deadline && dto.graceMinutes ? dto.lateDeductPct ?? 0 : 0,
         ...(dto.deadline && {
           deadline: new Date(dto.deadline),
           graceMinutes: dto.graceMinutes ?? 0,
@@ -99,6 +108,10 @@ export class SurveysService {
 
   async update(id: string, userId: string, dto: UpdateSurveyDto) {
     const current = await this.findOwned(id, userId);
+    checkWindow(
+      dto.startAt !== undefined ? dto.startAt : current.startAt,
+      dto.deadline !== undefined ? dto.deadline : current.deadline,
+    );
     const marking = current.isQuestion ? dto.marking ?? current.marking : null;
     return this.prisma.survey.update({
       where: { id },
@@ -111,9 +124,11 @@ export class SurveysService {
           questions: validateQuestions(dto.questions, marking) as any,
         }),
         marking,
+        ...(dto.startAt !== undefined && { startAt: dto.startAt ? new Date(dto.startAt) : null }),
         ...(dto.deadline !== undefined && {
           deadline: dto.deadline ? new Date(dto.deadline) : null,
           graceMinutes: dto.deadline ? dto.graceMinutes ?? 0 : 0,
+          lateDeductPct: current.isQuestion && dto.deadline && dto.graceMinutes ? dto.lateDeductPct ?? 0 : 0,
         }),
       },
     });
@@ -235,7 +250,7 @@ export class SurveysService {
       'Submitted At',
       ...(hasDeadline ? ['Deadline', ...(showGrace ? ['Extra Minute(s)', 'Late By'] : [])] : []),
       ...questions.map((q) => q.label),
-      ...(showGrace ? ['Right Answers', 'Partially Right Answers', 'Wrong Answers', 'Tracked Marks', 'Total Marks'] : []),
+      ...(showGrace ? ['Right Answers', 'Partially Right Answers', 'Wrong Answers', 'Tracked Marks', 'Deducted Marks', 'Final Marks', 'Total Marks'] : []),
     ]
       .map(csvCell)
       .join(',');
@@ -252,7 +267,10 @@ export class SurveysService {
           ]
           : []),
         ...questions.map((q) => cellValue(a[q.id])),
-        ...(showGrace ? Object.values(totals(r.marks, questions)) : []),
+        ...(showGrace
+          ? Object.entries(totals(r.marks, questions, r)).map(([k, v]) =>
+            k === 'deducted' || k === 'final' ? v.toFixed(2) : v)
+          : []),
       ]
         .map(csvCell)
         .join(',');

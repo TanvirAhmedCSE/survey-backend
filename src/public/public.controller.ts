@@ -27,8 +27,18 @@ export class PublicController {
     return survey;
   }
 
-  // Throws when the deadline (+ extra minutes) has passed. Returns how late the response is.
-  private openState(survey: { deadline: Date | null; graceMinutes: number }, now = Date.now()) {
+  // Throws before the start time or after the deadline (+ extra minutes). Returns how late the response is.
+  private openState(
+    survey: { startAt: Date | null; deadline: Date | null; graceMinutes: number },
+    now = Date.now(),
+  ) {
+    if (survey.startAt && now < survey.startAt.getTime()) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: 'This form is not open yet.',
+        code: 'SURVEY_NOT_STARTED',
+      });
+    }
     const st = deadlineState(survey.deadline, survey.graceMinutes, now);
     if (st.state === 'closed') {
       throw new ForbiddenException({
@@ -50,6 +60,23 @@ export class PublicController {
           select: { customTheme: true },
         })
         : null;
+
+    // before the start time: send only the times, never the questions
+    if (s.startAt && Date.now() < s.startAt.getTime()) {
+      return {
+        notStarted: true,
+        questions: [],
+        title: s.title,
+        isQuestion: s.isQuestion === true,
+        theme: s.theme,
+        custom: owner?.customTheme ?? null,
+        startAt: s.startAt,
+        deadline: s.deadline,
+        graceMinutes: s.graceMinutes,
+        serverNow: new Date().toISOString(),
+      };
+    }
+
     // only what the respondent needs (no userId etc.)
     return {
       title: s.title,
@@ -96,7 +123,7 @@ export class PublicController {
       const has = (x: any) => (Array.isArray(a) ? a.map(String).includes(String(x)) : String(a) === String(x));
       if (!c || (shown.has(c.questionId) && (c.equals !== undefined ? has(c.equals) : a !== undefined && !has(c.notEquals)))) shown.add(q.id);
     }
-    
+
     // not-questions get no marks (done after the loop so conditions still work)
     questions.forEach((q) => q.notQuestion && shown.delete(q.id));
 
@@ -115,11 +142,14 @@ export class PublicController {
         lateSeconds: lateSeconds || null,
         deadlineAt: survey.deadline, // snapshot
         graceMinutes: survey.deadline ? survey.graceMinutes : null, // snapshot
+        lateDeductPct: survey.deadline ? survey.lateDeductPct : null, // snapshot
       },
     });
     return {
       success: true, message: 'Response submitted', lateSeconds,
-      ...(survey.marking === 'reveal' && { score: totals(marks) }),
+      ...(survey.marking === 'reveal' && {
+        score: totals(marks, [], { lateSeconds, lateDeductPct: survey.lateDeductPct }),
+      }),
     };
   }
 }

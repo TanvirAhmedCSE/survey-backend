@@ -28,38 +28,41 @@ model User {
 }
 
 model Survey {
-  isQuestion   Boolean?   // null/false = survey, true = question
-  rules        String?
-  marking      String?    // manual (null) | reveal | hidden
-  id           String     @id @default(uuid())
-  title        String
-  description  String?
-  slug         String?    @unique // set when published
-  isPublished  Boolean    @default(false)
-  theme        String?    // template id, null = classic
-  questions    Json       @default("[]")
-  deadline     DateTime?  // null = no deadline
-  graceMinutes Int        @default(0) // extra minutes after the deadline (0-10)
-  userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  responses    Response[]
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  isQuestion    Boolean?   // null/false = survey, true = question
+  rules         String?
+  marking       String?    // manual (null) | reveal | hidden
+  id            String     @id @default(uuid())
+  title         String
+  description   String?
+  slug          String?    @unique // set when published
+  isPublished   Boolean    @default(false)
+  theme         String?    // template id, null = classic
+  questions     Json       @default("[]")
+  startAt       DateTime?  // null = open as soon as published
+  deadline      DateTime?  // null = no deadline
+  graceMinutes  Int        @default(0) // extra minutes after the deadline (0-10)
+  lateDeductPct Float      @default(0) // % marks deducted per extra minute
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses     Response[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 
   @@index([userId])
 }
 
 model Response {
-  id           String   @id @default(uuid())
-  surveyId     String
-  survey       Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
-  answers      Json
-  marks        Json?    // { questionId: { got, max } }, got null = not checked yet
-  submittedAt  DateTime @default(now())
-  lateMinutes  Int?     // set when submitted after the deadline (inside the extra minutes)
-  lateSeconds  Int?     // exact seconds after the deadline
-  deadlineAt   DateTime? // survey deadline at the time of submission
-  graceMinutes Int?      // extra minutes at the time of submission
+  id            String    @id @default(uuid())
+  surveyId      String
+  survey        Survey    @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers       Json
+  marks         Json?     // { questionId: { got, max } }, got null = not checked yet
+  submittedAt   DateTime  @default(now())
+  lateMinutes   Int?      // set when submitted after the deadline (inside the extra minutes)
+  lateSeconds   Int?      // exact seconds after the deadline
+  deadlineAt    DateTime? // survey deadline at the time of submission
+  graceMinutes  Int?      // extra minutes at the time of submission
+  lateDeductPct Float?    // deduction % at the time of submission
 
   @@index([surveyId])
 }

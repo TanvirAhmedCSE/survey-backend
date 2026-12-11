@@ -1,5 +1,5 @@
 import {
-  IsArray, IsBoolean, IsIn, IsObject, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
+  IsArray, IsBoolean, IsIn, IsObject, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
 export class CreateSurveyDto {
@@ -46,6 +46,18 @@ export class CreateSurveyDto {
   @Min(0)
   @Max(10)
   graceMinutes?: number;
+
+  // ISO date-time (UTC). null / missing = open as soon as published
+  @IsOptional()
+  @IsISO8601()
+  startAt?: string | null;
+
+  // % marks deducted per extra minute
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  lateDeductPct?: number;
 }
 
 export class PublishDto {
@@ -93,6 +105,16 @@ export class UpdateSurveyDto {
   @Min(0)
   @Max(10)
   graceMinutes?: number;
+
+  @IsOptional()
+  @IsISO8601()
+  startAt?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  lateDeductPct?: number;
 }
 
 export class MarksDto {

@@ -24,9 +24,12 @@ export function autoMarks(questions: Question[], answers: Record<string, any>, s
   return out;
 }
 
-export function totals(marks: unknown, questions: Question[] = []) {
+type Late = { lateSeconds?: number | null; lateMinutes?: number | null; lateDeductPct?: number | null };
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function totals(marks: unknown, questions: Question[] = [], late: Late = {}) {
   const skip = new Set(questions.filter((q) => q.notQuestion).map((q) => q.id));
-  const t = { right: 0, partial: 0, wrong: 0, got: 0, total: 0 }; // order = column order
+  const t = { right: 0, partial: 0, wrong: 0, got: 0, deducted: 0, final: 0, total: 0 };
   for (const [id, m] of Object.entries((marks ?? {}) as Marks)) {
     if (skip.has(id)) continue;
     t.total += m.max;
@@ -37,6 +40,9 @@ export function totals(marks: unknown, questions: Question[] = []) {
       else t.wrong++;
     }
   }
+  const mins = late.lateSeconds ? Math.ceil(late.lateSeconds / 60) : late.lateMinutes ?? 0;
+  t.deducted = round2(Math.min(t.got, (t.got * (late.lateDeductPct ?? 0) * mins) / 100));
+  t.final = round2(t.got - t.deducted);
   return t;
 }
 
